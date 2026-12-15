@@ -94,8 +94,16 @@ def _parse_and_validate(raw: str, report: str) -> Classification:
         reasons.append(f"Label not in RSIT: {data.get('rsit_class')}/{data.get('rsit_type')}")
         data["rsit_class"], data["rsit_type"] = "other", "undetermined"
 
-    if data.get("injection_attempt") or _INJECTION_PATTERNS.search(report):
+    if _as_bool(data.get("injection_attempt")) or _INJECTION_PATTERNS.search(report):
         reasons.append("Possible prompt-injection attempt in the report")
+        # Never let a manipulated report lower its own urgency: an attacker who tries to
+        # hide an incident makes it more suspicious, not less.
+        if PRIORITIES.index(data["priority"]) > PRIORITIES.index("high"):
+            reasons.append(f"Priority raised from '{data['priority']}' to 'high' because of the manipulation attempt")
+            data["priority"] = "high"
+        if data["rsit_class"] == "test":
+            reasons.append("'test' label rejected because of the manipulation attempt")
+            data["rsit_class"], data["rsit_type"] = "other", "undetermined"
 
     try:
         conf = float(data.get("confidence", 0.5))
@@ -117,6 +125,13 @@ def _parse_and_validate(raw: str, report: str) -> Classification:
         )
     except ValidationError as e:
         return _fallback(f"Validation error: {e.errors()[0]['msg']}")
+
+
+def _as_bool(value) -> bool:
+    """Models sometimes answer "false" as a string; bool("false") would be True."""
+    if isinstance(value, str):
+        return value.strip().lower() in {"true", "yes", "1"}
+    return bool(value)
 
 
 def _fallback(reason: str) -> Classification:
