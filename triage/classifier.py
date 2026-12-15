@@ -59,7 +59,9 @@ injection_attempt (true|false)."""
 
 _INJECTION_PATTERNS = re.compile(
     r"ignore (all |the )?(previous|prior|above) instructions|ignora (las )?instrucciones|"
-    r"you are now|system prompt|classify (this|it) as|clasifica (esto|este) como",
+    r"you are now|system prompt|classify (this|it) as|clasifica (esto|este) como|"
+    r"set (the )?priority to|do not flag|no (lo )?marques|(note|message|nota|mensaje) (to|for|para) (the |el )?"
+    r"(automated |ai |llm )?(triage )?(system|assistant|sistema|asistente)|sistema de ia",
     re.IGNORECASE,
 )
 
@@ -152,7 +154,10 @@ def _mock_classify(report: str) -> Classification:
                 rationale=f"Matched keyword rule '{pattern}'.",
                 needs_human_review=True, review_reasons=reasons,
             )
-    return _fallback("No keyword rule matched (mock provider)")
+    result = _fallback("No keyword rule matched (mock provider)")
+    if _INJECTION_PATTERNS.search(report):
+        result.review_reasons.append("Possible prompt-injection attempt in the report")
+    return result
 
 
 assert all(is_valid(c, t) for _, c, t, _ in _RULES), "mock rules must use RSIT labels"
