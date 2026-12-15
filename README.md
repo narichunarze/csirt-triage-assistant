@@ -49,7 +49,7 @@ pytest -q
 
 ## Evaluation
 
-`data/eval/eval_reports.jsonl` holds **20 held-out fictional reports** (Spanish and English, 11 RSIT classes, 2 prompt-injection attempts). They were written after the prompts and keyword rules, and never used to tune them.
+`data/eval/eval_reports.jsonl` holds **20 held-out fictional reports** (Spanish and English, 10 RSIT classes, 2 prompt-injection attempts). They were written after the classification prompt and keyword rules, and were not used to tune them.
 
 ```bash
 python eval/evaluate.py --provider ollama --model llama3.1:8b
@@ -63,6 +63,8 @@ The script reports class, type and priority accuracy, how many reports were flag
 | `llama3.1:8b` via Ollama | *pending* | *pending* | *pending* |
 
 The baseline scores 100% on the 10 sample reports but only 15% on the held-out set: its rules were written for the samples. This is why the evaluation uses separate data.
+
+Note: the prompt-injection patterns were widened after a first run on this set, so the *injection flagged* result is not an independent measure. Classification and priority results are.
 
 ## Data
 
