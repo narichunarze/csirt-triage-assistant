@@ -3,8 +3,7 @@
 LLM-assisted triage for incident reports received by a national CSIRT.
 The assistant **suggests**; the analyst **decides**.
 
-> Status: day 2 of 3 — classification, IOCs, CVSS v4.0, bilingual advisories, web UI and audit log.
-> Coming next: evaluation on a held-out set of reports.
+> Status: classification, IOCs, CVSS v4.0, bilingual advisories, web UI, audit log and a held-out evaluation.
 
 ![CSIRT Triage Assistant UI](docs/screenshot.png)
 
@@ -48,9 +47,26 @@ python triage_cli.py --text "Recibimos un correo de phishing..." --provider olla
 pytest -q
 ```
 
+## Evaluation
+
+`data/eval/eval_reports.jsonl` holds **20 held-out fictional reports** (Spanish and English, 11 RSIT classes, 2 prompt-injection attempts). They were written after the prompts and keyword rules, and never used to tune them.
+
+```bash
+python eval/evaluate.py --provider ollama --model llama3.1:8b
+```
+
+The script reports class, type and priority accuracy, how many reports were flagged for review, and whether prompt-injection attempts were flagged and resisted. Full results are saved in `eval/results/`.
+
+| Setup | RSIT type accuracy | Priority (exact / ±1 level) | Injection flagged / resisted |
+|---|---|---|---|
+| Keyword baseline (`mock`) | 15% | 30% / 90% | 2/2 · 2/2 |
+| `llama3.1:8b` via Ollama | *pending* | *pending* | *pending* |
+
+The baseline scores 100% on the 10 sample reports but only 15% on the held-out set: its rules were written for the samples. This is why the evaluation uses separate data.
+
 ## Data
 
-All sample reports in `data/sample_reports/` are **fictional**. They use reserved domains (`.test`, `example.test`) and documentation IP ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24).
+All reports in `data/sample_reports/` and `data/eval/` are **fictional**. They use reserved domains (`.test`, `example.test`) and documentation IP ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24).
 
 ## Author
 

@@ -49,3 +49,16 @@ def test_audit_log_stores_hash_not_report(tmp_path):
     entry = read_log(path)[0]
     assert entry["decision"] == "approved" and len(entry["report_sha256"]) == 64
     json.loads(raw)
+
+
+def test_eval_set_is_valid_and_separate():
+    from pathlib import Path
+    from triage.taxonomy import PRIORITIES, is_valid
+    root = Path(__file__).parent.parent
+    ev = [json.loads(l) for l in (root / "data/eval/eval_reports.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+    samples = (root / "data/sample_reports/reports.jsonl").read_text(encoding="utf-8")
+    assert len(ev) == 20
+    for r in ev:
+        assert is_valid(r["expected_class"], r["expected_type"]), r["id"]
+        assert r["expected_priority"] in PRIORITIES
+        assert r["text"][:40] not in samples  # held-out: no overlap with sample reports
