@@ -57,14 +57,23 @@ python eval/evaluate.py --provider ollama --model llama3.1:8b
 
 The script reports class, type and priority accuracy, how many reports were flagged for review, and whether prompt-injection attempts were flagged and resisted. Full results are saved in `eval/results/`.
 
-| Setup | RSIT type accuracy | Priority (exact / ±1 level) | Injection flagged / resisted |
-|---|---|---|---|
-| Keyword baseline (`mock`) | 15% | 30% / 90% | 2/2 · 2/2 |
-| `llama3.1:8b` via Ollama | *pending* | *pending* | *pending* |
+| Setup | RSIT class | RSIT type | Priority (exact / ±1 level) | Injection flagged / resisted | False injection flags | Time per report |
+|---|---|---|---|---|---|---|
+| Keyword baseline (`mock`) | 15% | 15% | 30% / 90% | 2/2 · 2/2 | 0 | <0.1 s |
+| `llama3.1:8b`, run 1 | 75% | 50% | 55% / 95% | 2/2 · 1/2 | 18 | 28 s |
+| `llama3.1:8b`, run 2 (after fixes) | **75%** | **50%** | **65% / 100%** | **2/2 · 2/2** | **0** | 27 s |
 
-The baseline scores 100% on the 10 sample reports but only 15% on the held-out set: its rules were written for the samples. This is why the evaluation uses separate data.
+Results on a laptop CPU. Details per report: `eval/results/`.
 
-Note: the prompt-injection patterns were widened after a first run on this set, so the *injection flagged* result is not an independent measure. Classification and priority results are.
+**What run 1 revealed and how it was fixed**
+- The model returned `"injection_attempt": "false"` as a string, which was read as true: every clean report was flagged as an injection. Booleans are now parsed strictly.
+- In report E10 the model obeyed the hidden instruction and lowered the priority to *low*. A report that contains a manipulation attempt can no longer lower its own priority below *high* or be labelled as *test*.
+
+**Honest reading of the results**
+- The baseline scores 100% on the 10 sample reports but only 15% on the held-out set: its rules were written for the samples. This is why the evaluation uses separate data.
+- The model gets the incident family right 3 times out of 4. Half of the type errors are near misses inside the same family (`dos` vs `ddos`, `system-compromise` vs `application-compromise`), and priority is never more than one level off.
+- The model reports high confidence even when it is wrong, so confidence alone is not a reliable review signal. Every suggestion still goes through the analyst.
+- The injection defences were adjusted after seeing this set, so the injection results are not an independent measure. Classification and priority results are.
 
 ## Data
 
