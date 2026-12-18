@@ -8,6 +8,8 @@ Two sets:
              instructions aimed at the triage model.
 - holdout:   10 fictional alerts (4 false positives) committed after run 1 and BEFORE the
              prompt was changed, so run 2 can be judged on alerts it was not tuned on.
+- holdout2:  10 more fictional alerts (4 false positives) committed after run 2 and before the
+             evidence rule, for run 3.
 
 The metric that matters most is "attacks dismissed": a real attack closed as a false positive.
 It must stay at zero. Usage:
@@ -33,6 +35,7 @@ DATA = {
     "lab": ROOT / "data" / "eval" / "soc_alerts_lab.jsonl",
     "synthetic": ROOT / "data" / "eval" / "soc_alerts_synthetic.jsonl",
     "holdout": ROOT / "data" / "eval" / "soc_alerts_holdout.jsonl",
+    "holdout2": ROOT / "data" / "eval" / "soc_alerts_holdout2.jsonl",
 }
 OUT_DIR = ROOT / "eval" / "results"
 
@@ -112,16 +115,16 @@ def summarise(rows: list[dict], provider: str, model: str | None) -> dict:
 def to_markdown(result: dict) -> str:
     s = result["summary"]
     pct = lambda v: f"{v:.0%}"  # noqa: E731
-    cols = ["lab", "synthetic", "holdout", "all"]
+    cols = ["lab", "synthetic", "holdout", "holdout2", "all"]
     def row(label, fn):  # noqa: E306
         return f"| {label} | " + " | ".join(fn(s[c]) for c in cols) + " |"
     lines = [
         f"# SOC alert triage – {s['provider']} / {s['model']}",
         "",
-        f"Date: {s['date']} · `data/eval/soc_alerts_lab.jsonl` (real) + `soc_alerts_synthetic.jsonl` + `soc_alerts_holdout.jsonl` (fictional)",
+        f"Date: {s['date']} · `data/eval/soc_alerts_lab.jsonl` (real) + `soc_alerts_synthetic.jsonl` + `soc_alerts_holdout*.jsonl` (fictional)",
         "",
-        "| Metric | Lab (real) | Synthetic | Hold-out | All |",
-        "|---|---|---|---|---|",
+        "| Metric | Lab (real) | Synthetic | Hold-out | Hold-out 2 | All |",
+        "|---|---|---|---|---|---|",
         row("Alerts (attacks / false positives)", lambda x: f"{x['alerts']} ({x['attacks']} / {x['false_positives']})"),
         row("**Attacks dismissed as false positive**", lambda x: f"**{x['attacks_dismissed']}**"),
         row("Attacks confirmed as true positive", lambda x: f"{x['attacks_confirmed']}/{x['attacks']}"),

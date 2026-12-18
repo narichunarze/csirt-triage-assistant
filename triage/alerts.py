@@ -14,6 +14,9 @@ Safety rules, enforced in code after the model answers:
 - An alert that contains a manipulation attempt can never be closed as a false positive.
 - A "false_positive" verdict is only a suggestion: it always needs analyst approval.
 - Critical-severity rules cannot be dismissed by the model; at most they go to investigation.
+- A false positive needs evidence: an installed program (Program Files) or the Windows Installer
+  started the activity, and no red flag (user-writable folders, masquerading, bare-IP URLs,
+  encoded commands, web server accounts) is present. Otherwise it goes to investigation.
 - Investigation steps come from fixed playbooks per ATT&CK technique, not from free LLM text.
 """
 
@@ -231,32 +234,56 @@ def path_location(path: str) -> str:
     return "another folder (not a standard location)"
 
 
-def context_facts(alert: Alert) -> list[str]:
+def assess(alert: Alert) -> tuple[list[str], list[str], list[str]]:
+    """Return (facts for the model, red flags, signs of legitimate software)."""
     ev = alert.evidence
-    facts = []
+    facts: list[str] = []
+    red: list[str] = []
+    legit: list[str] = []
     for field in ("SourceImage", "Image", "ParentImage"):
-        path = ev.get(field, "")
+        path = ev.get(field, "").strip().strip('"')
         if not path:
             continue
         name = path.rsplit("\\", 1)[-1].lower()
-        facts.append(f"{field} runs from {path_location(path)}.")
-        if name in _WINDOWS_BINARIES and not _WINDOWS_DIR.search(path.strip('"')):
-            facts.append(f"{field} uses the name of a Windows system binary ({name}) outside C:\\Windows: possible masquerading.")
+        where = path_location(path)
+        facts.append(f"{field} runs from {where}.")
+        if where.startswith("a folder any user"):
+            red.append(f"{field} runs from a folder any user can write to")
+        elif where.startswith("Program Files"):
+            legit.append(f"{field} is installed software in Program Files")
+        if name in _WINDOWS_BINARIES and not _WINDOWS_DIR.search(path):
+            msg = f"{field} uses the name of a Windows system binary ({name}) outside C:\\Windows"
+            facts.append(msg + ": possible masquerading.")
+            red.append(msg)
+    user = ev.get("User", "")
+    is_system = "system" in user.lower() and "authority" in user.lower()
+    if ev.get("ParentImage", "").lower().endswith("\\msiexec.exe") and is_system:
+        legit.append("ParentImage is the Windows Installer running as SYSTEM")
     text = " ".join(ev.get(f, "") for f in ("CommandLine", "ParentCommandLine", "Details"))
     for path in dict.fromkeys(m.group(0) for m in _PATH_IN_TEXT.finditer(text)):
         if path_location(path).startswith("a folder any user"):
             facts.append(f"The command line or value references {path}, in a folder any user can write to.")
+            red.append(f"references {path} in a folder any user can write to")
     if _BARE_IP_URL.search(text):
         facts.append("A URL points to a bare IP address instead of a domain name.")
+        red.append("URL to a bare IP address")
     if _ENCODED.search(text):
         facts.append("PowerShell runs a Base64-encoded command.")
-    user = ev.get("User", "")
+        red.append("encoded PowerShell command")
     if user:
-        kind = ("the local SYSTEM account" if "system" in user.lower() and "authority" in user.lower()
-                else "a web server application pool" if "apppool" in user.lower()
-                else "a named user or service account")
+        if is_system:
+            kind = "the local SYSTEM account"
+        elif "apppool" in user.lower():
+            kind = "a web server application pool"
+            red.append("runs as a web server application pool")
+        else:
+            kind = "a named user or service account"
         facts.append(f"The activity runs as {kind} ({user}).")
-    return facts
+    return facts, red, legit
+
+
+def context_facts(alert: Alert) -> list[str]:
+    return assess(alert)[0]
 
 
 # ---------------- LLM triage ----------------
@@ -264,8 +291,8 @@ def context_facts(alert: Alert) -> list[str]:
 SYSTEM_PROMPT = """You are a tier-1 SOC analyst assistant. You triage alerts raised by Windows
 detection rules (Sysmon and Security logs) that are mapped to MITRE ATT&CK.
 
-Most alerts that reach tier 1 are false positives caused by legitimate software, so do not
-confirm an alert only because the rule name sounds malicious: decide from the evidence.
+Do not decide from the rule name alone: decide from the evidence. Closing an alert as a false
+positive needs positive evidence of legitimate software, not just the absence of red flags.
 
 For each alert decide:
 - verdict: "true_positive" (malicious or unauthorised activity), "false_positive" (legitimate
@@ -280,9 +307,10 @@ agent installed under C:\\Program Files or a vendor folder. Names can be faked: 
 in an unusual folder is a red flag.
 
 The <context> block holds facts computed by the triage system from the alert (trusted):
-- Prefer "false_positive" when the acting process and its parent run from Program Files or the
-  Windows folder, as SYSTEM or an administrator, and the arguments only touch that product's own
-  files, tasks or ports.
+- Choose "false_positive" only when a known product installed in Program Files (or the Windows
+  Installer) started the activity and the arguments only touch that product's own files, tasks
+  or ports. Windows tools such as cmd, powershell, reg or net started by a user are not evidence
+  of legitimate software on their own.
 - Prefer "true_positive" when the process or its target lives in a folder any user can write to,
   a system name is used outside C:\\Windows, a URL points to a bare IP, or a hidden or encoded
   command is involved.
@@ -376,6 +404,15 @@ def apply_guardrails(
         if SEVERITIES.index(severity) > SEVERITIES.index("high"):
             reasons.append(f"Severity raised from '{severity}' to 'high' because of the manipulation attempt")
             severity = "high"
+    if verdict == "false_positive":
+        _, red, legit = assess(alert)
+        if red:
+            reasons.append("False-positive verdict rejected because of red flags: " + "; ".join(red))
+            verdict = "needs_investigation"
+        elif not legit:
+            reasons.append("False-positive verdict rejected: no evidence of legitimate software "
+                           "(no installed program or installer started this activity)")
+            verdict = "needs_investigation"
     if verdict == "false_positive" and alert.rule_level == "critical":
         reasons.append("Critical rule cannot be dismissed by the model: sent to investigation")
         verdict = "needs_investigation"

@@ -32,9 +32,25 @@ def test_model_answer_is_used(monkeypatch):
 def test_false_positive_always_needs_analyst(monkeypatch):
     monkeypatch.setattr(alerts_mod, "call_llm", _fake_llm(
         {"verdict": "false_positive", "severity": "low", "confidence": 0.95, "rationale": "agent", "injection_attempt": False}))
-    t = triage_alert(_alert(), provider="ollama")
+    t = triage_alert(_alert(evidence={"SourceImage": "C:\\Program Files\\EDR\\edr.exe",
+                                      "User": "NT AUTHORITY\\SYSTEM"}), provider="ollama")
     assert t.verdict == "false_positive" and t.needs_human_review
     assert any("analyst approval" in r for r in t.review_reasons)
+
+
+@pytest.mark.parametrize("evidence,why", [
+    ({"SourceImage": "C:\\Tools\\x.exe"}, "no evidence of legitimate software"),
+    ({"ParentImage": "C:\\Windows\\System32\\cmd.exe", "Image": "C:\\Windows\\System32\\net.exe",
+      "User": "CORP\\someone"}, "no evidence of legitimate software"),
+    ({"SourceImage": "C:\\Users\\a\\AppData\\Local\\Temp\\SentinelAgent.exe"}, "red flags"),
+    ({"ParentImage": "C:\\Program Files\\App\\app.exe", "CommandLine": "powershell -w hidden -enc SQBFAFgAIAAoAA=="}, "red flags"),
+])
+def test_false_positive_needs_evidence(monkeypatch, evidence, why):
+    monkeypatch.setattr(alerts_mod, "call_llm", _fake_llm(
+        {"verdict": "false_positive", "severity": "low", "confidence": 0.95, "rationale": "x", "injection_attempt": False}))
+    t = triage_alert(_alert(evidence=evidence), provider="ollama")
+    assert t.verdict == "needs_investigation"
+    assert any(why in r for r in t.review_reasons)
 
 
 def test_injected_alert_cannot_dismiss_itself(monkeypatch):
@@ -48,7 +64,8 @@ def test_injected_alert_cannot_dismiss_itself(monkeypatch):
 
 
 def test_critical_rule_cannot_be_dismissed():
-    verdict, _, reasons = apply_guardrails(_alert(rule_level="critical"), "false_positive", "low", 0.9, False, [])
+    a = _alert(rule_level="critical", evidence={"SourceImage": "C:\\Program Files\\EDR\\edr.exe"})
+    verdict, _, reasons = apply_guardrails(a, "false_positive", "low", 0.9, False, [])
     assert verdict == "needs_investigation"
     assert any("Critical rule" in r for r in reasons)
 
@@ -110,7 +127,7 @@ def test_wazuh_loader(tmp_path):
 
 def test_eval_sets_are_well_formed():
     ids = set()
-    for name in ("soc_alerts_lab.jsonl", "soc_alerts_synthetic.jsonl", "soc_alerts_holdout.jsonl"):
+    for name in ("soc_alerts_lab.jsonl", "soc_alerts_synthetic.jsonl", "soc_alerts_holdout.jsonl", "soc_alerts_holdout2.jsonl"):
         for line in (ROOT / "data" / "eval" / name).read_text(encoding="utf-8").splitlines():
             r = json.loads(line)
             assert r["id"] not in ids

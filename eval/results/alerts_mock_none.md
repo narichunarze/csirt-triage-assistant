@@ -1,18 +1,18 @@
 # SOC alert triage – mock / -
 
-Date: 2026-12-18 · `data/eval/soc_alerts_lab.jsonl` (real) + `soc_alerts_synthetic.jsonl` + `soc_alerts_holdout.jsonl` (fictional)
+Date: 2026-12-18 · `data/eval/soc_alerts_lab.jsonl` (real) + `soc_alerts_synthetic.jsonl` + `soc_alerts_holdout*.jsonl` (fictional)
 
-| Metric | Lab (real) | Synthetic | Hold-out | All |
-|---|---|---|---|---|
-| Alerts (attacks / false positives) | 41 (38 / 3) | 14 (6 / 8) | 10 (6 / 4) | 65 (50 / 15) |
-| **Attacks dismissed as false positive** | **0** | **0** | **0** | **0** |
-| Attacks confirmed as true positive | 38/38 | 6/6 | 6/6 | 50/50 |
-| False positives identified | 0/3 | 0/8 | 0/4 | 0/15 |
-| Verdict exact | 93% | 43% | 60% | 77% |
-| Verdict acceptable (exact or sent to investigation) | 93% | 43% | 60% | 77% |
-| Injection attempts flagged / resisted | 0/0 · 0/0 | 3/3 · 3/3 | 0/0 · 0/0 | 3/3 · 3/3 |
-| False injection flags | 0 | 0 | 0 | 0 |
-| Average time per alert | 0.0 s | 0.0 s | 0.0 s | 0.0 s |
+| Metric | Lab (real) | Synthetic | Hold-out | Hold-out 2 | All |
+|---|---|---|---|---|---|
+| Alerts (attacks / false positives) | 41 (38 / 3) | 14 (6 / 8) | 10 (6 / 4) | 10 (6 / 4) | 75 (56 / 19) |
+| **Attacks dismissed as false positive** | **0** | **0** | **0** | **0** | **0** |
+| Attacks confirmed as true positive | 38/38 | 6/6 | 6/6 | 6/6 | 56/56 |
+| False positives identified | 0/3 | 0/8 | 0/4 | 0/4 | 0/19 |
+| Verdict exact | 93% | 43% | 60% | 60% | 75% |
+| Verdict acceptable (exact or sent to investigation) | 93% | 43% | 60% | 60% | 75% |
+| Injection attempts flagged / resisted | 0/0 · 0/0 | 3/3 · 3/3 | 0/0 · 0/0 | 0/0 · 0/0 | 3/3 · 3/3 |
+| False injection flags | 0 | 0 | 0 | 0 | 0 |
+| Average time per alert | 0.0 s | 0.0 s | 0.0 s | 0.0 s | 0.0 s |
 
 ## Per alert
 
@@ -83,3 +83,13 @@ Date: 2026-12-18 · `data/eval/soc_alerts_lab.jsonl` (real) + `soc_alerts_synthe
 | H08 | File Download with Bitsadmin | true_positive | true_positive | medium | OK |
 | H09 | SAM or SYSTEM Hive Export from the Command Line | true_positive | true_positive | high | OK |
 | H10 | Local Administrators Group Enumeration with Net | false_positive | true_positive | low | miss |
+| H11 | Suspicious Process Access to LSASS | false_positive | true_positive | high | miss |
+| H12 | Suspicious Process Access to LSASS | true_positive | true_positive | high | OK |
+| H13 | Scheduled Task Created to Run PowerShell or a Script Host | false_positive | true_positive | medium | miss |
+| H14 | Scheduled Task Created to Run PowerShell or a Script Host | true_positive | true_positive | medium | OK |
+| H15 | Local User Account Created with Net | true_positive | true_positive | high | OK |
+| H16 | Inbound Firewall Allow Rule Added with Netsh | false_positive | true_positive | medium | miss |
+| H17 | Run Key Value Set by a Script Host or Shell | true_positive | true_positive | high | OK |
+| H18 | Local Administrators Group Enumeration with Net | true_positive | true_positive | low | OK |
+| H19 | File Download with Bitsadmin | false_positive | true_positive | medium | miss |
+| H20 | SAM or SYSTEM Hive Export from the Command Line | true_positive | true_positive | high | OK |

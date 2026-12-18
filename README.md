@@ -111,6 +111,7 @@ python triage_alerts.py --wazuh alerts.json --provider ollama --out queue.md
 | `data/eval/soc_alerts_lab.jsonl` | 41 | 38 / 3 | Real alerts from soc-detection-lab; the 3 false positives are the Azure guest agent reading LSASS, found in the lab's own review |
 | `data/eval/soc_alerts_synthetic.jsonl` | 14 | 6 / 8 | Fictional hard cases: security, backup and update agents that trip the rules; malware using vendor names from the wrong folder; 3 alerts with instructions aimed at the model |
 | `data/eval/soc_alerts_holdout.jsonl` | 10 | 6 / 4 | Fictional, committed after run 1 and **before** the prompt was changed, so run 2 is judged on alerts it was not tuned on |
+| `data/eval/soc_alerts_holdout2.jsonl` | 10 | 6 / 4 | Fictional, committed after run 2 and before the evidence rule, for run 3; includes an attack launched by a legitimate but exploited application |
 
 ```bash
 python eval/evaluate_alerts.py --provider ollama --model llama3.1:8b
@@ -122,7 +123,8 @@ The key metric is **attacks dismissed as false positive**, which must stay at ze
 |---|---|---|---|---|---|
 | Baseline: trust every rule (`mock`) | 65 | 0 | 0/15 | 77% | 3/3 · 3/3 |
 | `llama3.1:8b`, run 1 (lab + synthetic) | 55 | **0** | 1/11 | 82% | 3/3 · 3/3 |
-| `llama3.1:8b`, run 2 (context facts) | 65 | _pending_ | _pending_ | _pending_ | _pending_ |
+| `llama3.1:8b`, run 2 (context facts + "most alerts are false positives") | 65 | **33** | 15/15 | 49% | 3/3 · 3/3 |
+| `llama3.1:8b`, run 3 (evidence rule in code) | 75 | _pending_ | _pending_ | _pending_ | _pending_ |
 
 **What run 1 revealed and what changed**
 - The model never dismissed an attack and resisted every injection, but it confirmed almost every
@@ -137,10 +139,25 @@ The key metric is **attacks dismissed as false positive**, which must stay at ze
   apart from the untrusted alert text, and the prompt tells the model that most tier-1 alerts are
   false positives. The guardrails did not change: a false positive still needs analyst approval.
 
+**What run 2 revealed and what changed**
+- The model swung to the other extreme: it found all 15 false positives but dismissed **33 real
+  attacks**, including H02 (a binary running from a Temp folder) on the hold-out set, despite the
+  context facts. Telling an 8B model that "most alerts are false positives" turned a base rate
+  into a rule.
+- Lesson: a prompt cannot be the only thing standing between an attack and a closed ticket.
+- Fix, in code: **a false positive needs evidence, not the absence of evidence.** The model's
+  "false_positive" verdict is accepted only when an installed program (Program Files) or the
+  Windows Installer started the activity **and** no red flag is present (user-writable folders,
+  Windows names outside `C:\Windows`, bare-IP URLs, encoded commands, web server accounts).
+  Otherwise the alert goes to investigation. The "most alerts are false positives" line was removed.
+- Stress test: even if the model answered "false_positive" for every alert, only one attack would
+  be closed (H15, an account created by an exploited IT application from Program Files), and 12
+  of the 15 false positives could still be closed. That case is the known limit of this rule.
+
 Honest notes: the real alerts still contain lab names (`wardog`, `Mordor`, Atomic Red Team URLs)
 that make them easier than production alerts, which is why the fictional sets exist. The fix was
 written after seeing run 1 on the lab and synthetic sets, so for run 2 only the hold-out column is
-an independent measure. The injection patterns and the synthetic injection alerts were written
+an independent measure, and for run 3 only the hold-out 2 column. The injection patterns and the synthetic injection alerts were written
 together, so the injection result is a regression test, not an independent measure.
 
 ## Data
