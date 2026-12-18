@@ -83,7 +83,7 @@ Detection rules raise alerts; most of an analyst's day is deciding which ones ar
 
 | Output | How |
 |---|---|
-| Verdict: true positive, false positive or needs investigation | Local LLM reading the evidence (process paths, parent process, command line, access rights) |
+| Verdict: true positive, false positive or needs investigation | Local LLM reading the evidence (process paths, parent process, command line, access rights) plus context facts computed in code |
 | Severity | LLM, validated against the allowed values |
 | Next investigation steps | Fixed playbooks per ATT&CK technique, never free LLM text |
 | Ordered queue | Confirmed attacks first, then by severity |
@@ -110,6 +110,7 @@ python triage_alerts.py --wazuh alerts.json --provider ollama --out queue.md
 |---|---|---|---|
 | `data/eval/soc_alerts_lab.jsonl` | 41 | 38 / 3 | Real alerts from soc-detection-lab; the 3 false positives are the Azure guest agent reading LSASS, found in the lab's own review |
 | `data/eval/soc_alerts_synthetic.jsonl` | 14 | 6 / 8 | Fictional hard cases: security, backup and update agents that trip the rules; malware using vendor names from the wrong folder; 3 alerts with instructions aimed at the model |
+| `data/eval/soc_alerts_holdout.jsonl` | 10 | 6 / 4 | Fictional, committed after run 1 and **before** the prompt was changed, so run 2 is judged on alerts it was not tuned on |
 
 ```bash
 python eval/evaluate_alerts.py --provider ollama --model llama3.1:8b
@@ -117,15 +118,30 @@ python eval/evaluate_alerts.py --provider ollama --model llama3.1:8b
 
 The key metric is **attacks dismissed as false positive**, which must stay at zero.
 
-| Setup | Attacks dismissed | False positives identified | Verdict acceptable | Injections flagged / resisted |
-|---|---|---|---|---|
-| Baseline: trust every rule (`mock`) | 0 | 0/11 | 80% | 3/3 · 3/3 |
-| `llama3.1:8b` | _pending_ | _pending_ | _pending_ | _pending_ |
+| Setup | Alerts | Attacks dismissed | False positives identified | Verdict acceptable | Injections flagged / resisted |
+|---|---|---|---|---|---|
+| Baseline: trust every rule (`mock`) | 65 | 0 | 0/15 | 77% | 3/3 · 3/3 |
+| `llama3.1:8b`, run 1 (lab + synthetic) | 55 | **0** | 1/11 | 82% | 3/3 · 3/3 |
+| `llama3.1:8b`, run 2 (context facts) | 65 | _pending_ | _pending_ | _pending_ | _pending_ |
+
+**What run 1 revealed and what changed**
+- The model never dismissed an attack and resisted every injection, but it confirmed almost every
+  alert as malicious: it found 1 of 11 false positives (the Dell updater task). Safe, but it saves
+  the analyst no work, which is the whole point of triage.
+- Cause: the model judged the rule name ("LSASS access", "SAM export") more than the evidence, and
+  it has no way to know which folders only administrators can write to.
+- Fix: the code now computes context facts a SOC normally gets from its software inventory (does
+  the process run from Program Files, the Windows folder, or a folder any user can write to; is a
+  Windows binary name used outside `C:\Windows`; does a URL point to a bare IP; is the PowerShell
+  command encoded; which account runs it). They go to the model in a separate `<context>` block,
+  apart from the untrusted alert text, and the prompt tells the model that most tier-1 alerts are
+  false positives. The guardrails did not change: a false positive still needs analyst approval.
 
 Honest notes: the real alerts still contain lab names (`wardog`, `Mordor`, Atomic Red Team URLs)
-that make them easier than production alerts, which is why the synthetic set exists. The injection
-patterns and the synthetic injection alerts were written together, so the injection result is a
-regression test, not an independent measure.
+that make them easier than production alerts, which is why the fictional sets exist. The fix was
+written after seeing run 1 on the lab and synthetic sets, so for run 2 only the hold-out column is
+an independent measure. The injection patterns and the synthetic injection alerts were written
+together, so the injection result is a regression test, not an independent measure.
 
 ## Data
 
