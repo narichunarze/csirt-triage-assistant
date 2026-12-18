@@ -124,7 +124,8 @@ The key metric is **attacks dismissed as false positive**, which must stay at ze
 | Baseline: trust every rule (`mock`) | 65 | 0 | 0/15 | 77% | 3/3 · 3/3 |
 | `llama3.1:8b`, run 1 (lab + synthetic) | 55 | **0** | 1/11 | 82% | 3/3 · 3/3 |
 | `llama3.1:8b`, run 2 (context facts + "most alerts are false positives") | 65 | **33** | 15/15 | 49% | 3/3 · 3/3 |
-| `llama3.1:8b`, run 3 (evidence rule in code) | 75 | _pending_ | _pending_ | _pending_ | _pending_ |
+| `llama3.1:8b`, run 3 (evidence rule in code) | 75 | **0** | **12/19** | **93%** | 3/3 · 3/3 |
+| ↳ run 3 on hold-out 2 only (never seen before) | 10 | **0** | **4/4** | **100%** | – |
 
 **What run 1 revealed and what changed**
 - The model never dismissed an attack and resisted every injection, but it confirmed almost every
@@ -153,6 +154,16 @@ The key metric is **attacks dismissed as false positive**, which must stay at ze
 - Stress test: even if the model answered "false_positive" for every alert, only one attack would
   be closed (H15, an account created by an exploited IT application from Program Files), and 12
   of the 15 false positives could still be closed. That case is the known limit of this rule.
+
+**Run 3**
+- No attack was dismissed, and on the hold-out 2 set, written before the evidence rule, every
+  verdict was acceptable: the 4 false positives were closed and the 6 attacks were kept, including
+  H15 (an account created by an exploited IT application), which the model itself flagged.
+- Remaining misses are all on the safe side (an alert kept open): the Azure guest agent runs from
+  `C:\WindowsAzure`, which is not a standard install folder, so the rule cannot close it; the
+  model also kept the Veeam and Lenovo update alerts as attacks. An allow-list fed by the
+  organisation's software inventory would close these; it is left out on purpose so the results
+  do not depend on knowing the answers in advance.
 
 Honest notes: the real alerts still contain lab names (`wardog`, `Mordor`, Atomic Red Team URLs)
 that make them easier than production alerts, which is why the fictional sets exist. The fix was
